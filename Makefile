@@ -20,6 +20,7 @@ REXEL_SSH     = lisp/rexel-ssh
 REXEL_STDIO   = lisp/rexel-stdio
 REXEL_LOCAL_STDIO = lisp/rexel-local-stdio
 REXEL_SSH_STDIO = lisp/rexel-ssh-stdio
+REXEL_PROMPT  = lisp/rexel-prompt
 
 # ghostel's internal symbols that the packages may use.
 GHOSTEL_INTERNALS =
@@ -58,7 +59,11 @@ $(REXEL_SSH_STDIO).elc: $(REXEL_SSH_STDIO).el $(REXEL_SSH).elc $(REXEL_STDIO).el
 	$(EMACS) --batch $(EMACSFLAGS) -Q $(LOAD_PATH) \
 		--eval "(setq byte-compile-error-on-warn t)" -f batch-byte-compile $<
 
-$(REXEL).elc: $(REXEL).el $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_SSH_STDIO).elc | $(GHOSTEL_DIR) $(WEBSOCKET_DIR)
+$(REXEL_PROMPT).elc: $(REXEL_PROMPT).el | $(GHOSTEL_DIR) $(WEBSOCKET_DIR)
+	$(EMACS) --batch $(EMACSFLAGS) -Q $(LOAD_PATH) \
+		--eval "(setq byte-compile-error-on-warn t)" -f batch-byte-compile $<
+
+$(REXEL).elc: $(REXEL).el $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_SSH_STDIO).elc $(REXEL_PROMPT).elc | $(GHOSTEL_DIR) $(WEBSOCKET_DIR)
 	$(EMACS) --batch $(EMACSFLAGS) -Q $(LOAD_PATH) \
 		--eval "(setq byte-compile-error-on-warn t)" -f batch-byte-compile $<
 
@@ -76,7 +81,7 @@ $(CONSULT_REXEL).elc: $(CONSULT_REXEL).el $(REXEL).elc $(REXEL_PROJECT).elc | $(
 	$(EMACS) --batch $(EMACSFLAGS) -Q $(CONSULT_LOAD_PATH) \
 		--eval "(setq byte-compile-error-on-warn t)" -f batch-byte-compile $<
 
-byte-compile: $(REXEL).elc $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_STDIO).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_SSH_STDIO).elc $(REXEL_PROJECT).elc $(CONSULT_REXEL).elc
+byte-compile: $(REXEL).elc $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_STDIO).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_SSH_STDIO).elc $(REXEL_PROMPT).elc $(REXEL_PROJECT).elc $(CONSULT_REXEL).elc
 
 test: $(REXEL).elc $(REXEL_PROJECT).elc
 	$(EMACS) --batch $(EMACSFLAGS) -Q $(LOAD_PATH) -L test \
@@ -154,4 +159,4 @@ ghostel-internals: $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_
 	fi
 
 clean:
-	rm -f $(REXEL).elc $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_STDIO).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_SSH_STDIO).elc $(REXEL_PROJECT).elc $(CONSULT_REXEL).elc
+	rm -f $(REXEL).elc $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_STDIO).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_SSH_STDIO).elc $(REXEL_PROMPT).elc $(REXEL_PROJECT).elc $(CONSULT_REXEL).elc
