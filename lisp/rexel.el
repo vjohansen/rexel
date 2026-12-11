@@ -56,6 +56,7 @@
 (require 'rexel-port-forward)
 (require 'rexel-ssh)
 (require 'rexel-prompt)
+(require 'rexel-open)
 
 (defvar ghostel-annotation-function)
 (defvar ghostel-buffer-name-function)
@@ -117,6 +118,14 @@ result keeps the name, and a buffer renamed by hand keeps its name too."
 (defcustom rexel-default-session "emacs"
   "Label of the session `rexel' shows."
   :type 'string)
+
+(defcustom rexel-client-label "Emacs"
+  "Label this Emacs gives itself on Rex servers, or nil for none.
+The rex command line takes it, ignoring case, for --client, as in
+rex -C Emacs open URL, and Rex's apps show it in their lists of clients.
+Several clients may share a label, and then need their IDs instead.  A
+change takes effect on the next connection."
+  :type '(choice (const :tag "None" nil) string))
 
 (defcustom rexel-default-session-function nil
   "Function returning the label of the session `rexel' shows.
@@ -703,7 +712,12 @@ Without the forward, dial the endpoints CONN has not tried yet."
                           `((reconnect_token . ,(rexel--conn-token conn))))
                       (client . ((kind . ,(if rexel-show-prompts "app" "other"))
                                  (name . "rexel")
-                                 (version . ,(or rexel--version "unknown")))))))
+                                 (version . ,(or rexel--version "unknown"))
+                                 ;; The whole hello must stay under 512 bytes.
+                                 ,@(when (and rexel-client-label
+                                              (not (string-empty-p rexel-client-label)))
+                                     `((label . ,(truncate-string-to-width
+                                                  rexel-client-label 64)))))))))
 
 (defun rexel--on-dial-close (conn)
   "Handle the close of CONN's control connection.
@@ -942,7 +956,8 @@ response or repeat a change the view already has."
       ("session_destroyed"
        (rexel--forget-session conn (alist-get 'session_id payload)))
       ("client_prompt_requested" (rexel--prompt-requested conn payload))
-      ("client_prompt_ended" (rexel--prompt-ended conn payload)))))
+      ("client_prompt_ended" (rexel--prompt-ended conn payload))
+      ("client_perform_requested" (rexel--perform-requested conn payload)))))
 
 
 ;;; Watched writes
