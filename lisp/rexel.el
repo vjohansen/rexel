@@ -69,6 +69,7 @@
 (require 'rexel-transfer)
 (require 'rexel-port-forward)
 (require 'rexel-ssh)
+(require 'rexel-prompt)
 
 (defvar ghostel-annotation-function)
 (defvar ghostel-buffer-name-function)
@@ -1110,7 +1111,7 @@ If ssh fails, dial the endpoints CONN has not tried yet."
                       (api_revision . ,rexel--api-revision)
                       ,@(when (rexel--conn-token conn)
                           `((reconnect_token . ,(rexel--conn-token conn))))
-                      (client . ((kind . "other")
+                      (client . ((kind . ,(if rexel-show-prompts "app" "other"))
                                  (name . "rexel")
                                  (version . ,(or rexel--version "unknown"))
                                  ,@(when rexel-client-label
@@ -1408,7 +1409,9 @@ response or repeat a change the view already has."
            ("session_destroyed" (rexel--forget-session conn sid)))))
       ("session_destroyed"
        (rexel--forget-session conn (alist-get 'session_id payload)))
-      ("client_perform_requested" (rexel--on-perform conn payload)))))
+      ("client_perform_requested" (rexel--on-perform conn payload))
+      ("client_prompt_requested" (rexel--prompt-requested conn payload))
+      ("client_prompt_ended" (rexel--prompt-ended conn payload)))))
 
 
 ;;; Watched writes
