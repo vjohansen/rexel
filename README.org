@@ -141,6 +141,39 @@ ssh runs without asking anything: the host's key has to be in
 your ssh agent holds.  It also opens the forwards your ssh configuration
 gives the host, such as =LocalForward=, and holds them while connected.
 
+** ssh tunnels, for Windows
+
+An =ssh://= address needs Unix sockets at both ends.  Emacs on Windows
+has none, and Rex on Windows listens on a named pipe, which ssh cannot
+forward.  Such a server can be reached through an ssh tunnel to an http
+listener of its own on the host's =127.0.0.1= instead, at the address
+=ssh+http://[USER@]HOST[:PORT][/LISTENER]=.  LISTENER is the listener's
+port, by default Rex's port 7297.  ssh listens on a port of =127.0.0.1=
+here, and runs as for an =ssh://= address.
+
+The listener has to let anyone in, as rexel has no other way in; on a
+Windows host, install the server with it:
+
+#+begin_src sh
+rex server install -- --extra-listen http://127.0.0.1:7297 --allow-anonymous
+#+end_src
+
+Any program on that machine can then use the server, so never let the
+listener be reached beyond =127.0.0.1=.  The same holds here while the
+tunnel runs: its port on =127.0.0.1= is open to every program on this
+machine, where an =ssh://= forward's socket is open to you alone.
+
+Name the server in =rexel-hosts=, as Rex does not know the address:
+
+#+begin_src emacs-lisp
+(setq rexel-hosts '(("winbox" . "ssh+http://winbox")))
+#+end_src
+
+Such an address has no TRAMP prefix, so the buffers of the server's
+blocks keep this machine's directories.  =rexel-tramp-hosts= can give
+the server one, but the directories of a Windows host, such as
+=C:\Users\me=, are not file names TRAMP reads under it.
+
 ** Without =rex= on this machine
 
 Name the servers in =rexel-hosts= instead:
@@ -154,7 +187,8 @@ Name the servers in =rexel-hosts= instead:
 #+end_src
 
 An address without a scheme is reached over https only; =http://HOST:PORT=
-names a plain listener, and an =ssh://= address is reached as in [[*ssh][ssh]].
+names a plain listener, an =ssh://= address is reached as in [[*ssh][ssh]],
+and an =ssh+http://= one as in [[*ssh tunnels, for Windows][ssh tunnels]].
 An absolute file name is a Unix socket.  A host alone, without port or
 path, is tried on its scheme's port, then on Rex's port 7297.  An entry
 replaces a host of the same label known to Rex.  Buffers of a host are

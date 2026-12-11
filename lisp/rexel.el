@@ -55,6 +55,7 @@
 (require 'rexel-transfer)
 (require 'rexel-port-forward)
 (require 'rexel-ssh)
+(require 'rexel-ssh-http)
 (require 'rexel-prompt)
 (require 'rexel-open)
 
@@ -78,12 +79,16 @@
 Each entry is (LABEL . ENDPOINT) or (LABEL ENDPOINT...), the endpoints
 being tried in order.  ENDPOINT is a network address such as
 \"studio.tail1234.ts.net\", \"https://HOST:PORT\" or \"http://HOST:PORT\",
-the absolute path of a Unix socket, or \"ssh://[USER@]HOST[:PORT][/SOCKET]\".
+the absolute path of a Unix socket, \"ssh://[USER@]HOST[:PORT][/SOCKET]\"
+or \"ssh+http://[USER@]HOST[:PORT][/LISTENER]\".
 An address without a scheme is reached over https only.  A host alone,
 without port or path, is tried on its scheme's port, then on Rex's port
 7297.  An ssh:// address is reached through ssh, which has to log in
 without asking.  SOCKET is the server's socket on the host; without it,
-rex on the host tells the socket of the user's server.  An entry
+rex on the host tells the socket of the user's server.  An ssh+http://
+address is reached through an ssh tunnel to the server's http listener
+on port LISTENER of the host's 127.0.0.1, 7297 by default, which has to
+let anyone in.  It needs no Unix socket, as on Windows.  An entry
 replaces a host of the same label known to Rex."
   :type '(alist :key-type string
                 :value-type (choice string (repeat string))))
@@ -315,7 +320,8 @@ used for, see `rexel--connect-directory'."
 (defun rexel--normalize-endpoint (address)
   "Return the server ADDRESS as a socket path or an http, https or ssh URL.
 A unix:// URL or an absolute file name gives the socket path; an
-address without a scheme gives an https URL; an ssh:// URL stays one.
+address without a scheme gives an https URL; an ssh:// URL stays one,
+and an ssh+http:// URL names its listener's port, Rex's by default.
 Return nil for anything else, such as another scheme or an http URL
 with user information or a query."
   (let ((case-fold-search t)
@@ -324,6 +330,10 @@ with user information or a query."
           ((string-match "\\`unix://\\(.*\\)\\'" address)
            (let ((path (url-unhex-string (match-string 1 address))))
              (and (file-name-absolute-p path) path)))
+          ((string-match "\\`ssh\\+http://\\([^/?#[:space:]]+\\)\\(?:/\\([0-9]+\\)?\\)?\\'"
+                         address)
+           (format "ssh+http://%s/%s" (match-string 1 address)
+                   (or (match-string 2 address) rexel--default-port)))
           ((string-match "\\`ssh://\\([^/?#[:space:]]+\\)\\(/[^?#]*\\)?\\'" address)
            (let ((path (match-string 2 address)))
              (concat "ssh://" (match-string 1 address)
@@ -385,6 +395,41 @@ socket accepts connections.  Hosts without a usable address are left out."
                                 (seq-remove (lambda (h) (assoc-string (car h) mine t))
                                             hosts))))))
 
+(defun rexel--via-ssh-p (endpoint)
+  "Return non-nil if ENDPOINT is reached through ssh, at an ssh:// or ssh+http:// URL."
+  (or (rexel--ssh-endpoint-p endpoint) (rexel--ssh-http-endpoint-p endpoint)))
+
+(defun rexel--via-ssh-local (endpoint)
+  "Return what to dial for the ssh:// or ssh+http:// ENDPOINT, or nil.
+That is the socket or http URL ssh forwards it to, once it does."
+  (if (rexel--ssh-http-endpoint-p endpoint)
+      (rexel--ssh-http-local endpoint)
+    (rexel--ssh-local-socket endpoint)))
+
+(defun rexel--via-ssh-open (endpoint callback)
+  "Call CALLBACK once ssh forwards the ssh:// or ssh+http:// ENDPOINT.
+It is called with nil, or with a message saying why ssh does not."
+  (if (rexel--ssh-http-endpoint-p endpoint)
+      (rexel--ssh-http-open endpoint callback)
+    (rexel--ssh-open endpoint callback)))
+
+(defun rexel--via-ssh-stale (process)
+  "Stop the ssh the connection PROCESS went through, if it still runs."
+  (rexel--ssh-stale process)
+  (rexel--ssh-http-stale process))
+
+(defun rexel--via-ssh-mark (process endpoint)
+  "Note on the connection PROCESS that it goes through ssh to ENDPOINT."
+  (if (rexel--ssh-http-endpoint-p endpoint)
+      (rexel--ssh-http-mark process endpoint)
+    (rexel--ssh-mark process endpoint)))
+
+(defun rexel--via-ssh-close (endpoint)
+  "Stop the ssh to the ssh:// or ssh+http:// ENDPOINT, if it runs."
+  (if (rexel--ssh-http-endpoint-p endpoint)
+      (rexel--ssh-http-close endpoint)
+    (rexel--ssh-close endpoint)))
+
 (defun rexel--ws-url (endpoint path)
   "Return the WebSocket URL of PATH on the server at ENDPOINT."
   (concat (if (rexel--network-endpoint-p endpoint)
@@ -409,28 +454,28 @@ once."
 
 (defun rexel--ws-open (endpoint path protocol on-open on-message on-close)
   "Open a WebSocket to PATH on the server at ENDPOINT asking for PROTOCOL.
-ENDPOINT is a Unix socket path, an http or https URL, or an ssh:// URL
-whose forward is ready.  ON-OPEN, ON-MESSAGE and ON-CLOSE are
-`websocket-open' callbacks.
+ENDPOINT is a Unix socket path, an http or https URL, or an ssh:// or
+ssh+http:// URL whose forward is ready.  ON-OPEN, ON-MESSAGE and
+ON-CLOSE are `websocket-open' callbacks.
 `websocket-open' cannot dial a Unix socket and blocks until a network
 connection is open, so the connection is made here and handed to
 websocket.el for the handshake and framing."
-  (let* ((url (rexel--ws-url endpoint path))
+  (let* ((ssh (rexel--via-ssh-p endpoint))
+         ;; The forward's socket, or the tunnel's port.
+         (local (if ssh
+                    (or (rexel--via-ssh-local endpoint)
+                        (error "No ssh forward to %s" endpoint))
+                  endpoint))
+         (url (rexel--ws-url local path))
          (key (websocket-genkey))
          (protocols (list protocol))
          (coding-system-for-read 'binary)
          (coding-system-for-write 'binary)
-         (network (rexel--network-endpoint-p endpoint))
-         (ssh (rexel--ssh-endpoint-p endpoint))
-         (conn (if network
-                   (rexel--open-network endpoint)
+         (conn (if (rexel--network-endpoint-p local)
+                   (rexel--open-network local)
                  (make-network-process
                   :name (format "rexel %s" url) :buffer nil :family 'local
-                  :service (if ssh
-                               (or (rexel--ssh-local-socket endpoint)
-                                   (error "No ssh forward to %s" endpoint))
-                             endpoint)
-                  :coding 'binary)))
+                  :service local :coding 'binary)))
          (ws (websocket-inner-create
               :conn conn :url url :protocols protocols
               ;; websocket.el also calls this after a refused handshake.
@@ -445,7 +490,7 @@ websocket.el for the handshake and framing."
     (process-put conn :websocket ws)
     (process-put conn :last-read (float-time))
     (when ssh
-      (rexel--ssh-mark conn endpoint))
+      (rexel--via-ssh-mark conn endpoint))
     (unless (memq rexel--keepalive-timer timer-list)
       (setq rexel--keepalive-timer
             (run-at-time rexel--keepalive-interval nil #'rexel--keepalive)))
@@ -463,7 +508,7 @@ websocket.el for the handshake and framing."
             (when (and (eq (websocket-ready-state ws) 'connecting)
                        (not (process-live-p process))
                        (not (equal change "deleted\n")))
-              (rexel--ssh-stale process))
+              (rexel--via-ssh-stale process))
             (funcall sentinel process change)))
     (set-process-query-on-exit-flag conn nil)
     (websocket-ensure-handshake url conn key protocols nil nil nil)
@@ -477,7 +522,7 @@ websocket.el for the handshake and framing."
                      (accept-process-output conn 0 nil 1))
                    (when (and (eq (websocket-ready-state ws) 'connecting)
                               (process-live-p conn))
-                     (rexel--ssh-stale conn)
+                     (rexel--via-ssh-stale conn)
                      (delete-process conn))))
     ws))
 
@@ -561,7 +606,7 @@ connection is watched itself, and a ping would only queue behind it."
                               (when (and (< (process-get process :last-read) sent)
                                          (process-live-p process))
                                 ;; ssh notices a dead peer only after 45 s.
-                                (rexel--ssh-stale process)
+                                (rexel--via-ssh-stale process)
                                 (delete-process process)))))))
         (error (delete-process process))))))
 
@@ -642,7 +687,7 @@ HOST is a (LABEL . ENDPOINTS) pair as `rexel--hosts' returns them."
         (rexel--reconnect conn)))
      (t
       (unless (seq-some (lambda (e) (or (rexel--network-endpoint-p e)
-                                        (rexel--ssh-endpoint-p e)
+                                        (rexel--via-ssh-p e)
                                         (file-exists-p e)))
                         endpoints)
         (user-error "Rex server socket %s does not exist" (car endpoints)))
@@ -658,7 +703,8 @@ HOST is a (LABEL . ENDPOINTS) pair as `rexel--hosts' returns them."
   "Open CONN's control connection and send the hello.
 Try ENDPOINTS in order until a server answers one with a welcome.
 By default these are all of CONN's, the one that last answered first.
-An ssh:// endpoint is tried once ssh forwards it, see `rexel--dial-ssh'.
+An ssh:// or ssh+http:// endpoint is tried once ssh forwards it, see
+`rexel--dial-ssh'.
 Signal the last error if none can be dialled."
   (let* ((last (rexel--conn-endpoint conn))
          (endpoints (or endpoints
@@ -667,8 +713,8 @@ Signal the last error if none can be dialled."
          ws forward err)
     (while (and endpoints (not ws) (not forward))
       (let ((endpoint (pop endpoints)))
-        (if (and (rexel--ssh-endpoint-p endpoint)
-                 (not (rexel--ssh-local-socket endpoint)))
+        (if (and (rexel--via-ssh-p endpoint)
+                 (not (rexel--via-ssh-local endpoint)))
             (setq forward endpoint)
           (condition-case e
               (setq ws (rexel--ws-open
@@ -688,10 +734,10 @@ Signal the last error if none can be dialled."
           (t (signal (car err) (cdr err))))))
 
 (defun rexel--dial-ssh (conn endpoint)
-  "Dial the ssh:// ENDPOINT for CONN once ssh forwards it.
+  "Dial the ssh:// or ssh+http:// ENDPOINT for CONN once ssh forwards it.
 Without the forward, dial the endpoints CONN has not tried yet."
   (setf (rexel--conn-forwarding conn) endpoint)
-  (rexel--ssh-open
+  (rexel--via-ssh-open
    endpoint
    (lambda (failure)
      (when (equal (rexel--conn-forwarding conn) endpoint)
@@ -742,7 +788,7 @@ If it closed before a welcome, dial the endpoints not yet tried."
                         (member endpoint (list (rexel--conn-endpoint conn)
                                                (rexel--conn-forwarding conn))))
                       rexel--conns)
-      (rexel--ssh-close endpoint))))
+      (rexel--via-ssh-close endpoint))))
 
 (defun rexel--forget-conn (conn)
   "Forget CONN, and stop the ssh forwards of its endpoints no other uses."
@@ -894,12 +940,13 @@ The ssh forwards stop once the server has closed their connections, or after
                (process-send-string
                 process (unibyte-string #x88 #x82 0 0 0 0 3 233)))
              0)
-            (when (process-get process :ssh)
+            (when (or (process-get process :ssh) (process-get process :ssh-http))
               (push process forwarded))))))
     ;; ssh passes the close frames on only while it runs.
     (while (and (seq-some #'process-live-p forwarded) (< (float-time) end))
       (accept-process-output nil 0.05)))
-  (ignore-errors (rexel--ssh-close-all)))
+  (ignore-errors (rexel--ssh-close-all))
+  (ignore-errors (rexel--ssh-http-close-all)))
 
 (add-hook 'kill-emacs-hook #'rexel--leave-servers)
 
@@ -2110,11 +2157,11 @@ Through ssh that waits until ssh forwards the server again."
   (let ((s rexel--stream)
         (buf (current-buffer))
         (endpoint (rexel--conn-endpoint rexel--conn)))
-    (if (and (rexel--ssh-endpoint-p endpoint)
-             (not (rexel--ssh-local-socket endpoint)))
+    (if (and (rexel--via-ssh-p endpoint)
+             (not (rexel--via-ssh-local endpoint)))
         ;; Until the server notices the drop, it refuses a new stream of the
         ;; block.
-        (rexel--ssh-open
+        (rexel--via-ssh-open
          endpoint
          (lambda (failure)
            (when (and (buffer-live-p buf)

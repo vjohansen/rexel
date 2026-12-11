@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Servers at `ssh+http://[USER@]HOST[:PORT][/LISTENER]` addresses in
+  `rexel-hosts`: ssh tunnels a port of 127.0.0.1 here to the server's
+  anonymous http listener on the host's 127.0.0.1, by default on port
+  7297.  It needs no Unix socket at either end, so it reaches a server
+  from Emacs on Windows, and a Rex server on Windows.
+
 ## [0.7.0] — 2026-11-30
 
 ### Added
