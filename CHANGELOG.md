@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Servers at `ssh+stdio://[USER@]HOST[:PORT][/SOCKET]` addresses, reached
+  as Rex's own clients reach one over ssh: each connection is an ssh
+  running `rex __internal dial-stdio` on the host.  It needs no Unix
+  socket, so it works from Emacs on Windows and to a Rex server on
+  Windows, and no network listener.  The connections to a host share
+  one ssh login unless `rexel-ssh-multiplex` says otherwise; Windows'
+  own ssh cannot share it.  `ssh://` addresses are unchanged.
+
 ## [0.7.0] — 2026-11-30
 
 ### Added
