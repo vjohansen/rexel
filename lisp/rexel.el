@@ -1782,7 +1782,8 @@ BUFFER-OR-NAME is as for `ghostel-make-terminal'."
     ;; A directory the shell reports itself is put under the prefix
     ;; `default-directory' has.
     (when-let* ((prefix (rexel--conn-prefix conn))
-                ((not (string-prefix-p prefix default-directory))))
+                ((not (string-prefix-p prefix default-directory)))
+                ((rexel--via-ssh-prefix-at-once-p (rexel--conn-endpoint conn))))
       (setq default-directory (concat prefix "/")))
     (add-hook 'window-buffer-change-functions #'rexel--window-shown nil t)
     (add-hook 'window-selection-change-functions #'rexel--window-selected nil t)
@@ -1997,12 +1998,18 @@ tunnel's `connection_requested' event names a connection it accepted."
        (when (equal name "connection_requested")
          (rexel--forward-requested conn bid event))))))
 
+(defun rexel--windows-directory-p (dir)
+  "Return non-nil if DIR is a Windows path, as C:\\x and \\\\srv\\x are.
+No TRAMP prefix reaches one: TRAMP would read it below the root."
+  (string-match-p "\\`\\(?:[[:alpha:]]:\\|\\\\\\\\\\)" dir))
+
 (defun rexel--on-process-changed (conn event)
   "Follow EVENT, which names the foreground process of this buffer's block.
 The block is one of CONN.  The event stands in for ghostel's PTY probe:
 a foreground other than the shell means a command is running, and the
 shell's cwd becomes `default-directory': as it is on this machine's
-server, and below the TRAMP prefix of another server that has one."
+server, and below the TRAMP prefix of another server that has one,
+unless it is a Windows path."
   (let* ((fg (alist-get 'foreground event))
          (shell (rexel--shell-process fg (alist-get 'ancestors event))))
     ;; Rex leaves out the ancestors when there are too many or one
@@ -2015,7 +2022,8 @@ server, and below the TRAMP prefix of another server that has one."
     (when-let* ((cwd (alist-get 'cwd shell)))
       (if (null (rexel--conn-host conn))
           (ghostel-set-directory cwd)
-        (when-let* ((prefix (rexel--conn-prefix conn)))
+        (when-let* ((prefix (rexel--conn-prefix conn))
+                    ((not (rexel--windows-directory-p cwd))))
           (ghostel-set-directory (concat prefix cwd)))))
     ;; OSC 133 marks from the shell are exact and take over once seen.
     (unless (let ((prompt (ghostel-last-prompt)))
@@ -2766,7 +2774,7 @@ compared in that form."
 HOSTS are as `rexel--hosts' returns them.  It is the host that
 `rexel-tramp-hosts' gives PREFIX, else one labelled with the host name
 in PREFIX, else one with that name in a network address, or with
-PREFIX's user, host and port in an ssh:// address."
+PREFIX's user, host and port in an ssh:// or ssh+stdio:// address."
   (let ((name (rexel--prefix-host prefix))
         (ssh (rexel--ssh-tramp-endpoint prefix))
         (hosts (seq-filter (lambda (host) (stringp (car host))) hosts)))
@@ -2778,10 +2786,10 @@ PREFIX's user, host and port in an ssh:// address."
                   (lambda (host)
                     (seq-some
                      (lambda (endpoint)
-                       (cond ((rexel--ssh-endpoint-p endpoint)
+                       (cond ((rexel--via-ssh-p endpoint)
                               (and ssh (string= (downcase ssh)
-                                                (downcase (car (rexel--ssh-split
-                                                                endpoint))))))
+                                                (downcase (rexel--ssh-destination
+                                                           endpoint)))))
                              ((rexel--network-endpoint-p endpoint)
                               (string= (downcase name)
                                        (downcase (url-host (url-generic-parse-url
@@ -2793,12 +2801,13 @@ PREFIX's user, host and port in an ssh:// address."
   "Return the TRAMP prefix of the files on CONN's server, or nil.
 It is the one `rexel-tramp-hosts' gives the server,
 else that of the TRAMP directory the server was last used for,
-else that of the ssh:// address CONN uses."
+else that of the ssh:// or ssh+stdio:// address CONN uses."
   (and (rexel--conn-host conn)
        (or (cdr (assoc-string (rexel--conn-host conn) rexel-tramp-hosts t))
            (rexel--conn-tramp conn)
-           (when-let* ((endpoint (rexel--conn-endpoint conn)))
-             (rexel--ssh-endpoint-prefix endpoint)))))
+           (when-let* ((endpoint (rexel--conn-endpoint conn))
+                       (destination (rexel--ssh-destination endpoint)))
+             (rexel--ssh-endpoint-prefix destination)))))
 
 (defun rexel--connect-directory (callback &optional running)
   "Call CALLBACK with a ready connection to the server of `default-directory'.

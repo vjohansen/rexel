@@ -11,7 +11,14 @@ All notable changes to this project will be documented in this file.
   socket, so it works from Emacs on Windows and to a Rex server on
   Windows, and no network listener.  The connections to a host share
   one ssh login unless `rexel-ssh-multiplex` says otherwise; Windows'
-  own ssh cannot share it.  `ssh://` addresses are unchanged.
+  own ssh cannot share it.  `ssh://` addresses are unchanged.  Block
+  buffers follow their shells' directories under the host's `/ssh:`
+  TRAMP prefix, as at an `ssh://` address, and a TRAMP directory on the
+  host finds the server.
+
+### Fixed
+- A shell's Windows directory, as `C:\Users\me`, is no longer put under
+  a server's TRAMP prefix, which no TRAMP method reads.
 
 ## [0.7.0] — 2026-11-30
 
