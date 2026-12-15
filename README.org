@@ -148,6 +148,32 @@ ssh runs without asking anything: the host's key has to be in
 your ssh agent holds.  It also opens the forwards your ssh configuration
 gives the host, such as =LocalForward=, and holds them while connected.
 
+*** ssh+stdio
+
+An =ssh+stdio://[USER@]HOST[:PORT][/SOCKET]= address reaches the server
+the way Rex's own clients do over ssh: each connection is an ssh running
+=rex __internal dial-stdio= on the host, which joins it to your server
+there.  It needs no Unix socket at either end, so it works from Emacs on
+Windows and to a Rex server on Windows, and the server needs no network
+listener.
+
+#+begin_src emacs-lisp
+(setq rexel-hosts '(("winbox" . "ssh+stdio://winbox")))
+#+end_src
+
+=rex= has to be on the =PATH= of a command over ssh (=ssh winbox rex
+version= shows it), and the server has to run: rexel starts none on the
+host, as one started inside an ssh login on Windows is not the one of
+your desktop.  Without SOCKET, =rex= dials your own server; a SOCKET is
+passed to it as =--server=, an absolute socket path or a Windows pipe as
+=npipe:////./pipe/NAME=, and may hold only letters, digits and =._/:+@-=.
+ssh logs in without asking, as above, and opens no forwards.
+
+The connections to a host share one ssh login, by OpenSSH's connection
+multiplexing, while =rexel-ssh-multiplex= is =auto= or =t=.  Windows' own
+ssh cannot multiplex, so =auto= logs in for each connection with it; Git
+for Windows' ssh can, through the master ssh's proxy mode.
+
 ** Without =rex= on this machine
 
 Name the servers in =rexel-hosts= instead:
@@ -197,7 +223,8 @@ Tailscale as in [[*Without =rex= on this machine][Without =rex= on this machine]
 
 Emacs on Windows cannot connect to Unix sockets.  Rexel leaves out socket
 paths and =ssh://= addresses there, whose forward is a socket, so a TRAMP
-directory needs a known server, see [[*Other machines][Other machines]].
+directory needs a known server, see [[*Other machines][Other machines]].  A server over ssh is
+reached at an =ssh+stdio://= address instead, see [[*ssh+stdio][ssh+stdio]].
 
 * Sessions
 
@@ -1045,7 +1072,8 @@ the program's own record is the empty string.
 | =rexel-connection-functions=          | =nil=                      | Functions called when a connection opens or ends       |
 | =rexel-prefix-key=                    | ="C-c C-r"=                | Prefix for =rexel-prefix-map= in block buffers           |
 | =rexel-autostart-server=              | =t=                        | Start a missing server here or over ssh: =t=, =ask= or =nil= |
-| =rexel-program=                       | ="rex"=                    | The Rex command-line program                           |
+| =rexel-ssh-multiplex=                 | =auto=                     | One ssh login per =ssh+stdio://= host: =auto=, =t= or =nil= |
+| =rexel-program=                     | ="rex"=                    | The Rex command-line program                           |
 | =rexel-server-arguments=              | =nil=                      | More arguments for =rex server start=                    |
 
 Block buffers run =rexel-block-mode=, whose hook =rexel-block-mode-hook= runs

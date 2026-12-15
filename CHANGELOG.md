@@ -12,6 +12,13 @@ All notable changes to this project will be documented in this file.
   that `rex server status` reports.  The server needs no TCP listener,
   which it would admit anonymously, for any user's process; one is used
   only where status reports no pipe.
+- Servers at `ssh+stdio://[USER@]HOST[:PORT][/SOCKET]` addresses, reached
+  as Rex's own clients reach one over ssh: each connection is an ssh
+  running `rex __internal dial-stdio` on the host.  It needs no Unix
+  socket, so it works from Emacs on Windows and to a Rex server on
+  Windows, and no network listener.  The connections to a host share
+  one ssh login unless `rexel-ssh-multiplex` says otherwise; Windows'
+  own ssh cannot share it.  `ssh://` addresses are unchanged.
 
 ### Changed
 - A lot of output in a block takes Emacs a fraction of the time: 4 MB
