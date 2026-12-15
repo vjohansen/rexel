@@ -19,6 +19,7 @@ REXEL_FORWARD = lisp/rexel-port-forward
 REXEL_SSH     = lisp/rexel-ssh
 REXEL_STDIO   = lisp/rexel-stdio
 REXEL_LOCAL_STDIO = lisp/rexel-local-stdio
+REXEL_SSH_STDIO = lisp/rexel-ssh-stdio
 
 # ghostel's internal symbols that the packages may use.
 GHOSTEL_INTERNALS =
@@ -53,7 +54,11 @@ $(REXEL_LOCAL_STDIO).elc: $(REXEL_LOCAL_STDIO).el $(REXEL_STDIO).elc
 	$(EMACS) --batch $(EMACSFLAGS) -Q $(LOAD_PATH) \
 		--eval "(setq byte-compile-error-on-warn t)" -f batch-byte-compile $<
 
-$(REXEL).elc: $(REXEL).el $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_LOCAL_STDIO).elc | $(GHOSTEL_DIR) $(WEBSOCKET_DIR)
+$(REXEL_SSH_STDIO).elc: $(REXEL_SSH_STDIO).el $(REXEL_SSH).elc $(REXEL_STDIO).elc | $(GHOSTEL_DIR) $(WEBSOCKET_DIR)
+	$(EMACS) --batch $(EMACSFLAGS) -Q $(LOAD_PATH) \
+		--eval "(setq byte-compile-error-on-warn t)" -f batch-byte-compile $<
+
+$(REXEL).elc: $(REXEL).el $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_SSH_STDIO).elc | $(GHOSTEL_DIR) $(WEBSOCKET_DIR)
 	$(EMACS) --batch $(EMACSFLAGS) -Q $(LOAD_PATH) \
 		--eval "(setq byte-compile-error-on-warn t)" -f batch-byte-compile $<
 
@@ -71,7 +76,7 @@ $(CONSULT_REXEL).elc: $(CONSULT_REXEL).el $(REXEL).elc $(REXEL_PROJECT).elc | $(
 	$(EMACS) --batch $(EMACSFLAGS) -Q $(CONSULT_LOAD_PATH) \
 		--eval "(setq byte-compile-error-on-warn t)" -f batch-byte-compile $<
 
-byte-compile: $(REXEL).elc $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_STDIO).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_PROJECT).elc $(CONSULT_REXEL).elc
+byte-compile: $(REXEL).elc $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_STDIO).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_SSH_STDIO).elc $(REXEL_PROJECT).elc $(CONSULT_REXEL).elc
 
 test: $(REXEL).elc $(REXEL_PROJECT).elc
 	$(EMACS) --batch $(EMACSFLAGS) -Q $(LOAD_PATH) -L test \
@@ -80,6 +85,7 @@ test: $(REXEL).elc $(REXEL_PROJECT).elc
 		-l test/rexel-ssh-test.el \
 		-l test/rexel-stdio-test.el \
 		-l test/rexel-local-stdio-test.el \
+		-l test/rexel-ssh-stdio-test.el \
 		-l test/rexel-project-test.el \
 		-f ert-run-tests-batch-and-exit
 
@@ -101,20 +107,20 @@ $(LINT_DEPS_STAMP): Makefile | $(GHOSTEL_DIR)
 		--eval "(package-install-file (expand-file-name \"$(REXEL).el\"))"
 	@touch $@
 
-package-lint: $(LINT_DEPS_STAMP) $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $(REXEL_STDIO).el $(REXEL_LOCAL_STDIO).el $(REXEL_PROJECT).el $(CONSULT_REXEL).el
+package-lint: $(LINT_DEPS_STAMP) $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $(REXEL_STDIO).el $(REXEL_LOCAL_STDIO).el $(REXEL_SSH_STDIO).el $(REXEL_PROJECT).el $(CONSULT_REXEL).el
 	$(EMACS) --batch $(EMACSFLAGS) -Q \
 		--eval "(setq package-user-dir \"$(LINT_ELPA_DIR)\")" \
 		--eval "(package-initialize)" \
 		--eval "(require 'package-lint)" \
 		--eval "(setq package-lint-main-file \"$(REXEL).el\")" \
-		-f package-lint-batch-and-exit $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $(REXEL_STDIO).el $(REXEL_LOCAL_STDIO).el $(REXEL_PROJECT).el
+		-f package-lint-batch-and-exit $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $(REXEL_STDIO).el $(REXEL_LOCAL_STDIO).el $(REXEL_SSH_STDIO).el $(REXEL_PROJECT).el
 	$(EMACS) --batch $(EMACSFLAGS) -Q \
 		--eval "(setq package-user-dir \"$(LINT_ELPA_DIR)\")" \
 		--eval "(package-initialize)" \
 		--eval "(require 'package-lint)" \
 		-f package-lint-batch-and-exit $(CONSULT_REXEL).el
 
-checkdoc: $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $(REXEL_STDIO).el $(REXEL_LOCAL_STDIO).el $(REXEL_PROJECT).el $(CONSULT_REXEL).el
+checkdoc: $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $(REXEL_STDIO).el $(REXEL_LOCAL_STDIO).el $(REXEL_SSH_STDIO).el $(REXEL_PROJECT).el $(CONSULT_REXEL).el
 	$(EMACS) --batch $(EMACSFLAGS) -Q \
 		--eval "(require 'checkdoc)" \
 		--eval "(let ((sentence-end-double-space nil) \
@@ -128,6 +134,7 @@ checkdoc: $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $
 		    (checkdoc-file \"$(REXEL_SSH).el\") \
 		    (checkdoc-file \"$(REXEL_STDIO).el\") \
 		    (checkdoc-file \"$(REXEL_LOCAL_STDIO).el\") \
+		    (checkdoc-file \"$(REXEL_SSH_STDIO).el\") \
 		    (checkdoc-file \"$(REXEL_PROJECT).el\") \
 		    (checkdoc-file \"$(CONSULT_REXEL).el\")) \
 		  (when (get-buffer \"*Warnings*\") \
@@ -135,7 +142,7 @@ checkdoc: $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $
 		    (with-current-buffer \"*Warnings*\" (message \"%s\" (buffer-string)))) \
 		  (unless ok (kill-emacs 1)))"
 
-ghostel-internals: $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $(REXEL_STDIO).el $(REXEL_LOCAL_STDIO).el $(REXEL_PROJECT).el $(CONSULT_REXEL).el
+ghostel-internals: $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_SSH).el $(REXEL_STDIO).el $(REXEL_LOCAL_STDIO).el $(REXEL_SSH_STDIO).el $(REXEL_PROJECT).el $(CONSULT_REXEL).el
 	@found=$$(grep -noE 'ghostel(-[a-z0-9]+)*--[A-Za-z0-9*?/<>=!+_:%&~^-]+' $^); \
 	[ $$? -le 1 ] || exit 2; \
 	other=$$(printf '%s\n' "$$found" | awk -F: -v allowed='$(GHOSTEL_INTERNALS)' \
@@ -147,4 +154,4 @@ ghostel-internals: $(REXEL).el $(REXEL_TRANSFER).el $(REXEL_FORWARD).el $(REXEL_
 	fi
 
 clean:
-	rm -f $(REXEL).elc $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_STDIO).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_PROJECT).elc $(CONSULT_REXEL).elc
+	rm -f $(REXEL).elc $(REXEL_TRANSFER).elc $(REXEL_FORWARD).elc $(REXEL_SSH).elc $(REXEL_STDIO).elc $(REXEL_LOCAL_STDIO).elc $(REXEL_SSH_STDIO).elc $(REXEL_PROJECT).elc $(CONSULT_REXEL).elc
