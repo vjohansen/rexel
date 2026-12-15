@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- On Windows rexel finds `rex.exe` in `C:\Program Files\Rex Server`,
+  where the installer puts it, when `rexel-program` is not on `PATH`.
+
 ## [0.8.0] — 2026-12-16
 
 ### Added
