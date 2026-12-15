@@ -271,8 +271,9 @@
       (delete-file local))))
 
 (ert-deftest rexel-test-hosts-tcp-listener ()
-  "Without Unix sockets, this machine's server is at its TCP listener."
+  "Without Unix sockets and a pipe, this machine's server is at its TCP listener."
   (let ((rexel-hosts nil)
+        (pipe nil)
         (listeners [((endpoint . "npipe:////./pipe/rex-S-1")
                      (transport . "named_pipe") (primary . t))
                     ((endpoint . "http://127.0.0.1:0")
@@ -281,10 +282,14 @@
               ((symbol-function 'rexel--rex-json)
                (lambda (&rest args)
                  (if (equal (car args) "server")
-                     `((endpoint . "npipe:////./pipe/rex-S-1")
+                     `(,@(and pipe '((endpoint . "npipe:////./pipe/rex-S-1")))
                        (listeners . ,listeners))
                    '((hosts . []))))))
       (should (equal '((nil "http://127.0.0.1:7297")) (rexel--hosts)))
+      ;; The pipe status reports comes first, see rexel-local-stdio.el.
+      (setq pipe t)
+      (should (equal '((nil "npipe:////./pipe/rex-S-1")) (rexel--hosts)))
+      (setq pipe nil)
       ;; With Unix sockets only the socket counts.
       (cl-letf (((symbol-function 'rexel--unix-sockets-p) (lambda () t))
                 ((symbol-function 'rexel--socket-live-p) #'ignore))
