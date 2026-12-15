@@ -384,11 +384,23 @@ used for, see `rexel--connect-directory'."
   (json-parse-string string :object-type 'alist
                      :null-object nil :false-object nil))
 
+(defun rexel--windows-program ()
+  "Return the path of rex.exe where the Windows installer puts it, or nil.
+That is Rex Server in the 64-bit Program Files directory, which the
+installer need not put on PATH."
+  (when-let* (((eq system-type 'windows-nt))
+              (dir (or (getenv "ProgramW6432") (getenv "ProgramFiles"))))
+    (executable-find (expand-file-name "Rex Server/rex.exe" dir))))
+
 (defun rexel--program ()
-  "Return the path of `rexel-program' or of the macOS app's copy, or nil."
+  "Return the path of `rexel-program', or of rex where Rex installs it, or nil.
+`rexel-program' is looked up on the variable `exec-path' first.  Rex
+installs it in the macOS app or, on Windows, in Program Files, see
+`rexel--windows-program'."
   (or (executable-find rexel-program)
       (executable-find
-       "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex")))
+       "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex")
+      (rexel--windows-program)))
 
 (defun rexel--rex-json (&rest args)
   "Return the parsed JSON output of `rexel-program' run with ARGS, or nil."

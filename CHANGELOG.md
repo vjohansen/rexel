@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- On Windows rexel finds `rex.exe` in `C:\Program Files\Rex Server`,
+  where the installer puts it, when `rexel-program` is not on `PATH`.
+
 ### Changed
 - A lot of output in a block takes Emacs a fraction of the time: 4 MB
   that kept a fresh Emacs busy for half a second, most of it collecting

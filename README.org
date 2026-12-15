@@ -89,6 +89,10 @@ The rest of this document covers each part in detail.
   #+begin_src sh
   ln -s "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex" /usr/local/bin/rex
   #+end_src
+  On Windows rexel looks on =exec-path=, then in
+  =C:\Program Files\Rex Server\rex.exe=, where the installer puts it.
+  Installed elsewhere, =rex= must be on =PATH= or named by
+  =rexel-program=.
 - A Rex server.  =M-x rexel-start-server= runs =rex server start= on this
   machine.  With no server known, rexel does that; set
   =rexel-autostart-server= to =ask= to be asked first or =nil= to never start
