@@ -7,6 +7,11 @@ All notable changes to this project will be documented in this file.
 ### Added
 - On Windows rexel finds `rex.exe` in `C:\Program Files\Rex Server`,
   where the installer puts it, when `rexel-program` is not on `PATH`.
+- On Windows this machine's server, on a named pipe, is found and
+  reached: each connection is `rex __internal dial-stdio` on the pipe
+  that `rex server status` reports.  The server needs no TCP listener,
+  which it would admit anonymously, for any user's process; one is used
+  only where status reports no pipe.
 
 ### Changed
 - A lot of output in a block takes Emacs a fraction of the time: 4 MB

@@ -169,9 +169,14 @@ named =*rex:SESSION@HOST:TAB*=.
 
 ** Windows
 
-Rex on Windows listens on a named pipe, which Emacs cannot open, so rexel
-connects to a TCP address of this machine's server.  Have the server
-listen on one:
+Rex on Windows listens on a named pipe, which Emacs cannot open.  Rexel
+reaches this machine's server on it through =rex __internal dial-stdio=,
+as Rex's own clients do: each connection is a rex process joining the
+pipe, which admits only your own programs, and the server needs no
+other listener.
+
+Where =rex server status= reports no pipe, rexel connects to a TCP
+address of the server instead.  Have the server listen on one:
 
 #+begin_src emacs-lisp
 (setq rexel-server-arguments
