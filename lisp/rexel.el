@@ -4274,6 +4274,33 @@ A tab is what the Rex API calls a window."
     (rexel--block-directory
      (lambda (dir) (rexel--open-tab conn sid dir label)))))
 
+(defun rexel-dired ()
+  "Show Dired at the directory of this block's shell, on its machine.
+The server tells the directory, so it is the shell's also after a `cd'
+that ran no command, which `default-directory' follows only once one
+runs; the buffer's `default-directory' becomes it too.  A directory on
+another machine is visited under the server's TRAMP prefix, see
+`rexel--remote-directory'."
+  (interactive)
+  (rexel--ensure-block-buffer-context)
+  (let ((conn rexel--conn)
+        (buf (current-buffer)))
+    (rexel--block-directory
+     (lambda (cwd)
+       (if-let* ((dir (and cwd (rexel--remote-directory conn cwd))))
+           ;; Not in the process filter the answer arrives in: TRAMP
+           ;; would wait for its connection there.
+           (run-at-time 0 nil
+                        (lambda ()
+                          (when (buffer-live-p buf)
+                            (with-current-buffer buf
+                              (ghostel-set-directory dir)))
+                          (dired (file-name-as-directory dir))))
+         (message "rexel: %s"
+                  (if cwd
+                      (format "no directory this Emacs can visit for %s" cwd)
+                    "the server tells no directory for this block")))))))
+
 (defun rexel--session-choices (sessions)
   "Return (NAME . ID) for SESSIONS, entries of a `session.list' answer.
 NAME is a session's label, followed by the end of its ID when another
@@ -4551,6 +4578,7 @@ block's, and each call reopens the one closed before on that server."
                      ("<left>" . rexel-split-left)
                      ("<up>" . rexel-split-above)
                      ("c" . rexel-new-tab)
+                     ("e" . rexel-dired)
                      ("m" . rexel-move-tab)
                      ("a" . rexel-attach)
                      ("n" . rexel-new-session)

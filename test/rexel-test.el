@@ -1395,6 +1395,35 @@ A tab of one tiled block shows that block, whatever floats above it."
       (rexel-test--respond rexel--conn (car sent) rexel-test--process-answer)
       (should (equal "/srv/app" (rexel-test--new-cwd "session.new_split" sent))))))
 
+(ert-deftest rexel-test-dired-at-the-shell-directory ()
+  "`rexel-dired' asks the server where the shell is and shows it, if it can."
+  (pcase-dolist (`(,host ,cwd ,dir)
+                 '((nil "/srv/app" "/srv/app")
+                   ("vm" "/srv/app" "/ssh:vm-bash:/srv/app")
+                   ("vm" "C:\\Users\\me" "/ssh:vm-bash:/c/Users/me")
+                   ("vm" "\\\\srv\\share" nil)))
+    (rexel-test--with-fake-conn sent
+      (setf (rexel--conn-host rexel--conn) host)
+      (let ((rexel-tramp-hosts '(("vm" . "/ssh:vm-bash:")))
+            dired set said)
+        (cl-letf (((symbol-function 'run-at-time)
+                   (lambda (_time _repeat function &rest args) (apply function args)))
+                  ((symbol-function 'dired) (lambda (d) (push d dired)))
+                  ((symbol-function 'ghostel-set-directory) (lambda (d) (push d set)))
+                  ((symbol-function 'message)
+                   (lambda (format &rest args) (push (apply #'format format args) said))))
+          (rexel-dired)
+          (should (equal "com.superlogical.terminal.process"
+                         (alist-get 'method (car sent))))
+          (rexel-test--respond rexel--conn (car sent)
+                               `((foreground . ((name . "sh") (pid . 2) (cwd . ,cwd)))))
+          (if dir
+              (progn (should (equal (list (file-name-as-directory dir)) dired))
+                     (should (equal (list dir) set)))
+            (should-not dired)
+            (should-not set)
+            (should (string-search cwd (car said)))))))))
+
 (ert-deftest rexel-test-split-without-shell-directory-falls-back ()
   "Without an answer a split starts in `default-directory' on this machine's
 server and in the home directory elsewhere; only other errors than a

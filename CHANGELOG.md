@@ -25,6 +25,9 @@ All notable changes to this project will be documented in this file.
   server.  A shell's Windows drive directory, as `C:\Users\me`, is
   followed under a `rexel-tramp-hosts` entry as `/c/Users/me`, for an
   entry that reaches Git Bash, MSYS2 or Cygwin on the host.
+- `rexel-dired` (`C-c C-r e`) shows Dired at the directory of the
+  block's shell, as the server tells it, so also right after a `cd`,
+  which the buffer follows only once a command runs.
 
 ### Fixed
 - A shell's Windows directory is no longer put under a server's TRAMP

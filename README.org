@@ -387,6 +387,11 @@ directory.
       rexel-tramp-hosts '(("winbox" . "/ssh:winbox-bash:")))
 #+end_src
 
+A buffer follows its shell when the shell starts a command, so right
+after a =cd= its directory is still the old one.  =C-c C-r e=
+(=rexel-dired=) asks the server where the shell is and shows Dired
+there, and the buffer moves there too.
+
 =project-kill-buffers= itself leaves the sessions alone: by default it
 kills no ghostel buffer.  Ghostel's README has the condition that makes
 it kill them, which closes the blocks of a project, and its session goes
@@ -403,6 +408,7 @@ In a block buffer =C-c C-r= (=rexel-prefix-key=) prefixes:
 | arrow keys | split to that side, e.g. ~rexel-split-left~  |
 | ~RET~      | ~rexel-split~, below or right, where it fits |
 | ~c~        | ~rexel-new-tab~                              |
+| ~e~        | ~rexel-dired~, at the shell's directory      |
 | ~m~        | ~rexel-move-tab~, to another session         |
 | ~a~        | ~rexel-attach~                               |
 | ~n~        | ~rexel-new-session~                          |
