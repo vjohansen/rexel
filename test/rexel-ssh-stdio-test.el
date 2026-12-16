@@ -78,6 +78,102 @@ leaves are deleted after it."
     (should (rexel-test--until (lambda () told)))
     (should (string-match-p "/run/a b.sock has characters" (car told)))))
 
+(ert-deftest rexel-test-ssh-stdio-tramp ()
+  "An ssh+stdio:// address serves the TRAMP prefix of its user, host and port."
+  (let ((hosts '(("box" "ssh+stdio://me@box.example/run/rex.sock")
+                 ("vm" "ssh+stdio://vm")))
+        (rexel-tramp-hosts nil))
+    ;; Also without Unix sockets, as on Windows: ssh+stdio:// needs none.
+    (dolist (sockets '(t nil))
+      (cl-letf (((symbol-function 'rexel--unix-sockets-p) (lambda () sockets)))
+        (should (equal "box" (car (rexel--tramp-host "/ssh:me@box.example:" hosts))))
+        (should-not (rexel--tramp-host "/ssh:box.example:" hosts))
+        (should (equal "vm" (car (rexel--tramp-host "/scp:vm:" hosts)))))))
+  (let ((conn (rexel--make-conn :host "vm" :endpoints (list "ssh+stdio://me@vm:2222")
+                                :endpoint "ssh+stdio://me@vm:2222"))
+        (rexel-tramp-hosts nil))
+    (should (equal "/ssh:me@vm#2222:" (rexel--conn-prefix conn)))))
+
+(ert-deftest rexel-test-ssh-stdio-windows-directory ()
+  "A Windows path is told from a Unix one."
+  (dolist (dir '("C:\\Users\\me" "c:/Users/me" "D:" "\\\\srv\\share\\x"))
+    (should (rexel--windows-directory-p dir)))
+  (dolist (dir '("/home/me" "/" "~/src" "/c/Users/me" "//srv/x"))
+    (should-not (rexel--windows-directory-p dir)))
+  ;; Git Bash's spelling of a drive path.
+  (pcase-dolist (`(,dir ,msys)
+                 '(("C:\\Users\\me" "/c/Users/me")
+                   ("c:/Users/me" "/c/Users/me")
+                   ("D:" "/d")
+                   ("D:\\" "/d/")
+                   ("D:Users" nil)
+                   ("\\\\srv\\share\\x" nil)
+                   ("/home/me" nil)))
+    (should (equal msys (rexel--msys-directory dir)))))
+
+(ert-deftest rexel-test-ssh-stdio-remote-directory ()
+  "A shell's directory is one of Emacs here, below a prefix, or none."
+  (let ((rexel-tramp-hosts nil))
+    (should (equal "C:\\Users\\me"
+                   (rexel--remote-directory (rexel--make-conn) "C:\\Users\\me")))
+    (let ((conn (rexel--make-conn :host "vm" :endpoints (list "ssh+stdio://vm")
+                                  :endpoint "ssh+stdio://vm")))
+      (should (equal "/ssh:vm:/home/me" (rexel--remote-directory conn "/home/me")))
+      ;; The derived prefix may reach cmd.exe.
+      (should-not (rexel--remote-directory conn "C:\\Users\\me"))
+      (let ((rexel-tramp-hosts '(("vm" . "/ssh:vm-bash:"))))
+        (should (equal "/ssh:vm-bash:/c/Users/me"
+                       (rexel--remote-directory conn "C:\\Users\\me")))
+        (should (equal "/ssh:vm-bash:/home/me" (rexel--remote-directory conn "/home/me")))
+        (should-not (rexel--remote-directory conn "\\\\srv\\share"))))
+    (let ((conn (rexel--make-conn :host "far" :endpoints (list "https://far:7297")
+                                  :endpoint "https://far:7297")))
+      (should-not (rexel--remote-directory conn "/home/me")))))
+
+(ert-deftest rexel-test-ssh-stdio-block-waits-for-its-shell ()
+  "A block at an ssh+stdio:// address starts here and follows its shell where TRAMP can."
+  (let ((conn (rexel--make-conn :host "vm" :endpoints (list "ssh+stdio://vm")
+                                :endpoint "ssh+stdio://vm"))
+        (rexel-tramp-hosts nil)
+        dirs)
+    (cl-letf (((symbol-function 'ghostel-make-terminal)
+               (lambda (buffer &rest _) buffer))
+              ((symbol-function 'rexel-block-mode) #'ignore)
+              ((symbol-function 'rexel--open-data-connection) #'ignore)
+              ((symbol-function 'rexel--ports-fetch) #'ignore)
+              ((symbol-function 'ghostel-set-directory)
+               (lambda (dir) (push dir dirs))))
+      (with-temp-buffer
+        (setq default-directory "/usr/lib/")
+        (rexel--attach-block-buffer conn "s" "block:00000a" (current-buffer))
+        (should (equal "/usr/lib/" default-directory))
+        (rexel--on-process-changed
+         conn '((foreground . ((name . "pwsh") (pid . 2) (cwd . "C:\\Users\\me")))))
+        (should-not dirs)
+        (rexel--on-process-changed
+         conn '((foreground . ((name . "zsh") (pid . 2) (cwd . "/home/me")))))
+        (should (equal '("/ssh:vm:/home/me") dirs))
+        ;; An entry of `rexel-tramp-hosts' reaches Git Bash.
+        (setq dirs nil)
+        (let ((rexel-tramp-hosts '(("vm" . "/ssh:vm-bash:"))))
+          (rexel--on-process-changed
+           conn '((foreground . ((name . "pwsh") (pid . 2) (cwd . "C:\\Users\\me")))))
+          (should (equal '("/ssh:vm-bash:/c/Users/me") dirs))
+          (rexel--on-process-changed
+           conn '((foreground . ((name . "pwsh") (pid . 2) (cwd . "\\\\srv\\share")))))
+          (should (equal '("/ssh:vm-bash:/c/Users/me") dirs)))))
+    ;; An ssh:// address is always a Unix host's.
+    (setf (rexel--conn-endpoint conn) "ssh://vm"
+          (rexel--conn-endpoints conn) (list "ssh://vm"))
+    (cl-letf (((symbol-function 'ghostel-make-terminal)
+               (lambda (buffer &rest _) buffer))
+              ((symbol-function 'rexel-block-mode) #'ignore)
+              ((symbol-function 'rexel--open-data-connection) #'ignore)
+              ((symbol-function 'rexel--ports-fetch) #'ignore))
+      (with-temp-buffer
+        (setq default-directory "/usr/lib/")
+        (rexel--attach-block-buffer conn "s" "block:00000b" (current-buffer))
+        (should (equal "/ssh:vm:/" default-directory))))))
 
 
 ;;; Commands

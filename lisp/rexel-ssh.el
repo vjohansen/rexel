@@ -94,9 +94,13 @@ DESTINATION is the URL without the socket path, SOCKET the path or nil."
   "Return the ssh:// endpoint of the machine the TRAMP FILE is on, or nil.
 It is nil unless FILE has a method of `rexel--ssh-tramp-methods' and no hops,
 and Emacs can use the socket ssh forwards, see `rexel--unix-sockets-p'."
+  (and (rexel--unix-sockets-p) (rexel--ssh-tramp-destination file)))
+
+(defun rexel--ssh-tramp-destination (file)
+  "Return the ssh:// URL of the user, host and port of the TRAMP FILE, or nil.
+It is nil unless FILE has a method of `rexel--ssh-tramp-methods' and no hops."
   (let ((host (file-remote-p file 'host)))
-    (when (and (rexel--unix-sockets-p)
-               (member (file-remote-p file 'method) rexel--ssh-tramp-methods)
+    (when (and (member (file-remote-p file 'method) rexel--ssh-tramp-methods)
                ;; Emacs 29 leaves the hops out of the prefix.
                (not (string-search "|" (concat (file-remote-p file)
                                                (file-remote-p file 'hop))))

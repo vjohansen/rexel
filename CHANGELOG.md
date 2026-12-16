@@ -19,6 +19,16 @@ All notable changes to this project will be documented in this file.
   Windows, and no network listener.  The connections to a host share
   one ssh login unless `rexel-ssh-multiplex` says otherwise; Windows'
   own ssh cannot share it.  `ssh://` addresses are unchanged.
+- The block buffers of a server at an `ssh+stdio://` address follow
+  their shells' directories under the host's `/ssh:` TRAMP prefix, as at
+  an `ssh://` address, and a TRAMP directory on the host finds the
+  server.  A shell's Windows drive directory, as `C:\Users\me`, is
+  followed under a `rexel-tramp-hosts` entry as `/c/Users/me`, for an
+  entry that reaches Git Bash, MSYS2 or Cygwin on the host.
+
+### Fixed
+- A shell's Windows directory is no longer put under a server's TRAMP
+  prefix as it is: TRAMP read `C:\Users\me` below the root.
 
 ## [0.8.0] — 2026-12-16
 

@@ -316,5 +316,18 @@ with ssh's own failure, leaves the login running."
                (/= 255 (process-exit-status process)))
     (rexel--ssh-stale process)))
 
+(defun rexel--ssh-destination (endpoint)
+  "Return the ssh:// URL of the host of the ssh ENDPOINT, or nil.
+It is nil unless ENDPOINT is an ssh:// or ssh+stdio:// URL."
+  (cond ((rexel--ssh-endpoint-p endpoint) (car (rexel--ssh-split endpoint)))
+        ((rexel--ssh-stdio-endpoint-p endpoint) (car (rexel--ssh-stdio-split endpoint)))))
+
+(defun rexel--via-ssh-prefix-at-once-p (endpoint)
+  "Return non-nil if a new block buffer of ENDPOINT starts below its prefix.
+That is its TRAMP prefix, before its shell names a directory.  Not at an
+ssh+stdio:// address, whose host may run Windows: no TRAMP prefix reaches
+a directory there, and its shell's directory tells which it is."
+  (not (rexel--ssh-stdio-endpoint-p endpoint)))
+
 (provide 'rexel-ssh-stdio)
 ;;; rexel-ssh-stdio.el ends here

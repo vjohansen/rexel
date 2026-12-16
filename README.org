@@ -357,7 +357,7 @@ In a TRAMP directory =M-x rexel= and the project commands use the Rex
 server of that machine:
 a project at =/ssh:studio:/srv/app/= has its session on the server
 labelled =studio=, or whose address names the host =studio= (an =ssh://=
-address with the directory's user and port too), and its shell starts in
+or =ssh+stdio://= address with the directory's user and port too), and its shell starts in
 =/srv/app= there.  On a machine without a known server, a directory of the
 TRAMP method ssh, scp, rsync, sshx or scpx, without hops, uses the server
 at its =ssh://= address, =ssh://studio= here; for another method it is an
@@ -371,7 +371,21 @@ that none of these matches:
 
 The buffers of such a server's blocks follow their shells' directories
 under the prefix, so =find-file= in one starts there.  So do those of a
-server at an =ssh://= address, under its =/ssh:= prefix.
+server at an =ssh://= or =ssh+stdio://= address, under its =/ssh:=
+prefix; at an =ssh+stdio://= address, whose host may run Windows, a
+buffer moves there only once its shell names a directory.
+
+A Windows directory, as =C:\Users\me=, goes only under a prefix from
+=rexel-tramp-hosts=, spelled =/c/Users/me=, and that prefix has to reach
+a shell that reads such paths: Git Bash, MSYS2 or Cygwin, for example
+through an ssh alias whose =RemoteCommand= starts Git Bash.  Elsewhere,
+and for a UNC path such as =\\srv\share=, the buffer keeps its
+directory.
+
+#+begin_src emacs-lisp
+(setq rexel-hosts '(("winbox" . "ssh+stdio://winbox"))
+      rexel-tramp-hosts '(("winbox" . "/ssh:winbox-bash:")))
+#+end_src
 
 =project-kill-buffers= itself leaves the sessions alone: by default it
 kills no ghostel buffer.  Ghostel's README has the condition that makes
