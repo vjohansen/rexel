@@ -99,5 +99,27 @@ Its sentinel notes why it ended, as `rexel--ws-open' does."
     (should-error (rexel--stdio-connect "rexel-test-stdio" '("rexel-test-no-such-program")))
     (should (= before (length (process-list))))))
 
+(ert-deftest rexel-test-stdio-w32-pipe-buffer-size ()
+  "A stdio connection widens a small Windows pipe buffer, keeping a larger one."
+  (let (seen-main seen-stderr)
+    (cl-letf (((symbol-function #'make-pipe-process)
+               (lambda (&rest _)
+                 (setq seen-stderr (and (boundp 'w32-pipe-buffer-size)
+                                        (symbol-value 'w32-pipe-buffer-size)))
+                 'stderr))
+              ((symbol-function #'make-process)
+               (lambda (&rest _)
+                 (setq seen-main (symbol-value 'w32-pipe-buffer-size))
+                 'proc))
+              ((symbol-function #'process-put) #'ignore))
+      (dlet ((w32-pipe-buffer-size 0))
+        (rexel--stdio-connect "rexel-test-stdio" '("true"))
+        (should (= rexel--stdio-pipe-buffer-size seen-main))
+        (should (= 0 seen-stderr)))
+      (dlet ((w32-pipe-buffer-size (* 1024 1024)))
+        (rexel--stdio-connect "rexel-test-stdio" '("true"))
+        (should (= (* 1024 1024) seen-main))
+        (should (= (* 1024 1024) seen-stderr))))))
+
 (provide 'rexel-stdio-test)
 ;;; rexel-stdio-test.el ends here

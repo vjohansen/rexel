@@ -20,6 +20,13 @@
 
 (require 'cl-lib)
 
+(defvar w32-pipe-buffer-size)
+
+(defconst rexel--stdio-pipe-buffer-size (* 256 1024)
+  "Minimum pipe buffer size in bytes for stdio connections on Windows.
+Windows defaults to a 4 KB pipe when `w32-pipe-buffer-size' is 0,
+throttling large terminal snapshots on Emacs 30 and earlier.")
+
 (cl-defun rexel--stdio-connect (name command &key failure timeout-message timeout)
   "Return a process named NAME running COMMAND, a connection to a server.
 The WebSocket runs over its standard input and output.  What it writes
@@ -36,9 +43,17 @@ Without TIMEOUT a connection has as long as any other."
                                            (substring all (max 0 (- (length all) 2000))))))
                   :sentinel #'ignore))
          (process (condition-case e
-                      (make-process
-                       :name name :buffer nil :noquery t :coding 'binary
-                       :connection-type 'pipe :stderr stderr :command command)
+                      ;; A 4 KB Windows default pipe throttles large
+                      ;; snapshots (e.g. blocks holding Kitty images).
+                      (dlet ((w32-pipe-buffer-size
+                              (max (or (and (boundp 'w32-pipe-buffer-size)
+                                            (integerp w32-pipe-buffer-size)
+                                            w32-pipe-buffer-size)
+                                       0)
+                                   rexel--stdio-pipe-buffer-size)))
+                        (make-process
+                         :name name :buffer nil :noquery t :coding 'binary
+                         :connection-type 'pipe :stderr stderr :command command))
                     (error (delete-process stderr)
                            (signal (car e) (cdr e))))))
     (process-put process :stdio t)
